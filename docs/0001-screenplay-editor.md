@@ -88,6 +88,27 @@ All page geometry is computed in TypeScript (`PAGE` in `app/editor/screenplay.ts
 
 Courier Prime (SIL Open Font License) is bundled in `app/fonts/` with its `OFL.txt` and loaded with `next/font/local`, so every writer sees and prints the same font. Latin subset only.
 
+### 8. Suggestions for standard screenplay terms
+
+The editor suggests the standard terms of a screenplay, so the writer does not have to look them up. The lists live in one file (`app/editor/terms.ts`). A suggestion only inserts text, so the file stays plain Fountain.
+
+| Where the cursor is | What is suggested |
+|---|---|
+| Start of a line after a blank line, typed in capitals | Scene heading prefixes (`INT.`, `EXT.`, `INT./EXT.`, `EST.`), transitions (`CUT TO:`, `DISSOLVE TO:`, `FADE IN:` ...), shots and labels (`CLOSE ON`, `MONTAGE`, `FLASHBACK`, `SUPER:` ...), together with character names (decision 0004-4). Names are listed first. |
+| The same place, in lower case | Scene heading prefixes only, and only after 3 letters (`int`, `ext`, `est`). Fewer letters would open the list on ordinary action lines such as "In the corner". |
+| After a scene heading prefix | Locations already used in this script. |
+| After ` - ` in a scene heading | Times of day (`DAY`, `NIGHT`, `CONTINUOUS`, `LATER` ...). |
+| After `(` on a character line | Extensions (`V.O.`, `O.S.`, `CONT'D` ...). |
+| After `(` at the start of a line inside a speech | Common parentheticals (`beat`, `whispering`, `into phone` ...). |
+
+- Each suggestion shows what it is (scene heading, transition, shot) next to it.
+- A line started with Tab (decision 3) suggests character names only.
+- Ctrl+Space opens the list on an empty line.
+- A transition that Fountain does not read as one (`FADE OUT.`, `FADE TO BLACK.`) is inserted with the `>` marker, so it goes to the right margin.
+- The terms are a fixed list in code. A list the writer can edit is not built.
+
+Scene headings are shown in bold. Bold is not required by the format and many produced scripts do not use it, but it is common and makes scenes easy to find. It comes from the line type, so nothing is added to the file. One setting for the whole app; a per-project switch is not built.
+
 ## Things to know when changing the editor
 
 - CodeMirror wraps lines with `white-space: break-spaces`: a trailing space takes up width. The wrap function in `screenplay.ts` must match this, or page breaks drift by a line.
