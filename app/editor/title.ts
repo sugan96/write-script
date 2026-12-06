@@ -52,12 +52,18 @@ export function titleValues(block: TitleBlock | null): TitleValues {
  */
 export function writeTitle(doc: string, values: TitleValues): string {
   const old = parseTitle(doc);
-  const body = old ? doc.slice(old.end) : doc;
-  const kept = (old?.fields ?? []).filter((f) => !inForm(f.key));
+  return titleText(values, keptFields(old)) + (old ? doc.slice(old.end) : doc);
+}
+
+/** The fields of a block that the title page does not show. They are written back as they were. */
+export const keptFields = (block: TitleBlock | null): TitleField[] => (block?.fields ?? []).filter((f) => !inForm(f.key));
+
+/** The block as file text, with the blank line under it, or "" when there is nothing to write. */
+export function titleText(values: TitleValues, kept: TitleField[] = []): string {
   const set = FORM.map((key) => ({ key: key as string, lines: values[key].split("\n").map((l) => l.trim()).filter(Boolean) })).filter((f) => f.lines.length);
   // "Written by" with no title and no author is not a title page.
   const fields = set.some((f) => f.key !== "Credit") ? [...set, ...kept] : kept;
-  if (!fields.length) return body;
+  if (!fields.length) return "";
   const text = fields.map((f) => (f.lines.length === 1 ? `${f.key}: ${f.lines[0]}` : [`${f.key}:`, ...f.lines.map((l) => `    ${l}`)].join("\n")));
-  return `${text.join("\n")}\n\n${body}`;
+  return `${text.join("\n")}\n\n`;
 }
