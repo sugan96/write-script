@@ -33,7 +33,7 @@ INT. VAULT - NIGHT
 
 ### 2. Edited through a form
 
-**Title page** in the header opens a form with six fields: Title, Credit, Written by (the `Author` key), Based on (the `Source` key), Draft date and Contact.
+**Title page** in the header opens a form with six fields: Title, Credit, Author, Based on (the `Source` key), Draft date and Contact. Contact takes several lines.
 
 - Why a form: the writer should not need to know the Fountain keys.
 - Credit starts as "Written by" on a script that has no title page yet.
