@@ -31,24 +31,26 @@ INT. VAULT - NIGHT
 - Reading is stricter than Fountain on one point: only the known keys start or continue a block (`Title`, `Credit`, `Author`, `Authors`, `Source`, `Draft date`, `Date`, `Contact`, `Notes`, `Copyright`, `Revision`). Fountain allows any key, but then a script that starts with `FADE IN:` would be read as a title page.
 - A title page line is not part of the script: it takes no room on page 1 and is never read as a character or a scene.
 
-### 2. Edited through a form
+### 2. Filled in on the page, in the editor
 
-**Title page** in the header opens a form with six fields: Title, Credit, Author, Based on (the `Source` key), Draft date and Contact. Contact takes several lines.
+The editor shows the title page as a page above page 1 of the script. Each line of it is a field the writer types in, placed where that line prints: Title, Credit, Author, Based on (the `Source` key), Draft date and Contact. Contact takes several lines.
 
-- Why a form: the writer should not need to know the Fountain keys.
-- Credit starts as "Written by" on a script that has no title page yet.
-- Saving rewrites the block and leaves the rest of the script as it is. Keys the form does not show (`Notes`, `Copyright`, `Revision`) are kept.
-- Saving with every field empty removes the title page.
+- An empty field shows a placeholder in grey that says what goes there. A placeholder is never printed.
+- The page is always there, so there is nothing to open or switch on. A separate form in a dialog was built first and dropped: it hid the page behind a button.
+- Why fields and not raw text: the writer should not need to know the Fountain keys.
+- Credit starts as "Written by" on a script that has no title page yet. It is written to the file once another field has text.
+- Enter moves to the next field.
+- Typing in a field rewrites the block in the file and leaves the script as it is. Keys the page does not show (`Notes`, `Copyright`, `Revision`) are kept.
+- With every field empty, no block is written and the PDF has no title page.
 - The change saves through the normal autosave and conflict check (decision 0002-3).
-- Cost: the editor is rebuilt after a save, so editor undo (Cmd+Z) does not go back past a title page change.
 
-### 3. Shown in the editor as a first page that cannot be typed in
+### 3. The script editor holds the script only
 
-The editor shows the title page as a page before page 1, laid out as it prints. Clicking it opens the form.
+The `Key: value` lines are not part of the text the script editor edits. The editor splits the file into the title block and the script when it opens, and joins them again on every change.
 
-- The raw `Key: value` lines are not shown. They would sit at the top of page 1.
-- The editor refuses any edit that touches the block, so Backspace at the start of the script or select-all and delete cannot damage it. The form is the only way to change it.
-- A block with nothing to print (for example only `Notes`) is shown as its raw lines in grey, and can be edited as text.
+- Why: the raw lines would sit at the top of page 1, and a stray Backspace or select-all could damage them.
+- Cost: undo (Cmd+Z) in a title page field is the browser's own undo for that field. It is separate from undo in the script.
+- A line typed at the very start of the script that is a title page key (`Title: ...`) is shown in grey. It moves into the title page the next time the script opens, because that is what it means in Fountain.
 
 ### 4. Printed as the first page of the PDF
 
