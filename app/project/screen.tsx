@@ -55,11 +55,12 @@ async function moveFile(folder: FileSystemDirectoryHandle, from: string, to: str
 }
 
 // Name field for a new script or a rename (docs/0006-script-management.md decisions 2 and 3).
-function NameField({ initial, label, hint, error, onSubmit, onCancel }: { initial: string; label: string; hint: string; error: string | null; onSubmit: (name: string) => void; onCancel: () => void }) {
+// `character`: a character name, shown in the script font and in capitals, without the file icon (docs/0004-character-sheet.md decision 8).
+function NameField({ initial, label, hint, error, character = false, onSubmit, onCancel }: { initial: string; label: string; hint: string; error: string | null; character?: boolean; onSubmit: (name: string) => void; onCancel: () => void }) {
   return (
     <div className="flex flex-col gap-1.5 pb-1.5">
       <div className={`flex h-[34px] items-center gap-2 rounded-[7px] border bg-white px-2 ${error ? "border-red-600 shadow-[0_0_0_3px_rgba(220,38,38,0.12)]" : "border-zinc-400 shadow-[0_0_0_3px_rgba(24,24,27,0.08)]"}`}>
-        <FileText aria-hidden className="size-[15px] flex-none text-zinc-500" />
+        {!character && <FileText aria-hidden className="size-[15px] flex-none text-zinc-500" />}
         <input
           autoFocus
           aria-label={label}
@@ -72,7 +73,7 @@ function NameField({ initial, label, hint, error, onSubmit, onCancel }: { initia
             else if (e.key === "Escape") onCancel();
           }}
           onBlur={(e) => onSubmit(e.currentTarget.value)}
-          className="min-w-0 flex-1 bg-transparent text-[13px] text-zinc-900 outline-none"
+          className={`min-w-0 flex-1 bg-transparent text-[13px] text-zinc-900 outline-none ${character ? `${SCRIPT_FONT} uppercase` : ""}`}
         />
       </div>
       {error && <p id="script-name-error" className="px-2 text-xs text-red-700">{error}</p>}
@@ -149,6 +150,7 @@ export function ProjectScreen({ dir, onClose }: { dir: FileSystemDirectoryHandle
   // The open name field: file is null for a new script, else the script being renamed.
   const [naming, setNaming] = useState<{ file: FileSystemFileHandle | null; error: string | null } | null>(null);
   const [deleting, setDeleting] = useState<FileSystemFileHandle | null>(null);
+  const [adding, setAdding] = useState(false); // the new character name field is open
   const busy = useRef(false); // a create or rename is running
 
   const folder = useRef<FileSystemDirectoryHandle | null>(null);
@@ -353,6 +355,23 @@ export function ProjectScreen({ dir, onClose }: { dir: FileSystemDirectoryHandle
 
   const list = cast(characters, Object.values(used).flat());
   const names = list.map((c) => ({ name: c.name, sheet: !!c.file }));
+
+  // New character from the sidebar (docs/0004-character-sheet.md decision 8).
+  const newCharacter = async (raw: string) => {
+    if (busy.current) return;
+    setAdding(false);
+    const name = raw.trim().toUpperCase();
+    if (!name) return;
+    busy.current = true;
+    try {
+      const match = list.find((c) => c.name.toUpperCase() === name);
+      if (match?.file) await open(match.file.handle);
+      // A name already used in a script keeps the script's spelling, as Create sheet does.
+      else await createSheet(match?.name ?? name);
+    } finally {
+      busy.current = false;
+    }
+  };
 
   // Reload the lists and show the sheet in Edit, where rename and undo start.
   const reopen = async (handle: FileSystemFileHandle) => {
@@ -636,9 +655,15 @@ export function ProjectScreen({ dir, onClose }: { dir: FileSystemDirectoryHandle
               );
             })}
           </nav>
-          {list.length > 0 && (
             <nav aria-label="Characters" className="flex flex-col gap-0.5">
-              <span className="px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-zinc-600">Characters</span>
+              <div className="flex items-center justify-between px-2 pb-1.5">
+                <span className="text-[11px] font-semibold uppercase tracking-wide text-zinc-600">Characters</span>
+                <button type="button" aria-label="New character" onClick={() => setAdding(true)} className="flex size-6 cursor-pointer items-center justify-center rounded-md text-zinc-600 hover:bg-[#EDEDEB] hover:text-zinc-900">
+                  <Plus aria-hidden className="size-3.5" />
+                </button>
+              </div>
+              {adding && <NameField character initial="" label="New character name" hint="Enter to create · Esc to cancel" error={null} onSubmit={newCharacter} onCancel={() => setAdding(false)} />}
+              {list.length === 0 && !adding && <p className="px-2 text-xs leading-5 text-zinc-500">Names you write in a script show here. Use + to add a character before you write them in.</p>}
               {list.map(({ name, file }) => {
                 if (!file)
                   return (
@@ -663,7 +688,6 @@ export function ProjectScreen({ dir, onClose }: { dir: FileSystemDirectoryHandle
                 );
               })}
             </nav>
-          )}
         </aside>
         <main className="min-w-0 flex-1 overflow-auto">
           {doc && sheet && <CharacterSheet key={doc.key} initial={doc.text} mode={mode} onMode={setMode} onChange={onChange} onRename={rename} />}

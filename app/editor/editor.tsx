@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { EditorState, StateField, type Range } from "@codemirror/state";
+import { EditorState, StateField, type Range, type TransactionSpec } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType, keymap, type DecorationSet } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
-import { autocompletion, type CompletionContext } from "@codemirror/autocomplete";
+import { autocompletion, startCompletion, type CompletionContext } from "@codemirror/autocomplete";
+import { capsInput, entryField, shownKind, startCue, toDialogue, type Entry } from "./entry";
 import { CHAR_PT, LINE_PT, PAPERS, classify, cuePrefix, paginate, type Break, type Geometry, type Paper } from "./screenplay";
 
 // All values are computed here; CSS only gets the final numbers (no calc()).
@@ -62,12 +63,13 @@ class LastPageFill extends WidgetType {
 
 type Layout = { deco: DecorationSet; pages: number };
 
-function layout(doc: string, g: Geometry): Layout {
+// `entry` only changes how a line is shown; page breaks come from the text alone (decision 0001-3).
+function layout(doc: string, g: Geometry, entry: Entry | null): Layout {
   const lines = classify(doc);
   const { breaks, hidden, used } = paginate(lines, g.lines);
   const hide = new Set(hidden);
-  const ranges: Range<Decoration>[] = lines.map((l) =>
-    Decoration.line({ class: hide.has(l.from) ? "fx-hidden" : `fx-${l.kind}` }).range(l.from),
+  const ranges: Range<Decoration>[] = lines.map((l, i) =>
+    Decoration.line({ class: hide.has(l.from) ? "fx-hidden" : `fx-${shownKind(lines, i, entry)}` }).range(l.from),
   );
   for (const b of breaks) {
     const widget = new PageBreak(b, g);
@@ -85,8 +87,9 @@ function layout(doc: string, g: Geometry): Layout {
 // under a few ms (measured 1-2 ms for 80 pages); go incremental if typing lags.
 function layoutField(g: Geometry) {
   return StateField.define<Layout>({
-    create: (s) => layout(s.doc.toString(), g),
-    update: (v, tr) => (tr.docChanged ? layout(tr.state.doc.toString(), g) : v),
+    create: (s) => layout(s.doc.toString(), g, null),
+    update: (v, tr) =>
+      tr.docChanged || tr.startState.field(entryField) !== tr.state.field(entryField) ? layout(tr.state.doc.toString(), g, tr.state.field(entryField)) : v,
     provide: (f) => EditorView.decorations.from(f, (v) => v.deco),
   });
 }
@@ -128,6 +131,15 @@ function theme(g: Geometry) {
   });
 }
 
+// A key that runs a shortcut from entry.ts, or leaves the key to the next binding when it returns null.
+const key = (shortcut: (s: EditorState) => TransactionSpec | null, then?: (v: EditorView) => void) => (view: EditorView) => {
+  const spec = shortcut(view.state);
+  if (!spec) return false;
+  view.dispatch(spec);
+  then?.(view);
+  return true;
+};
+
 /** A name to suggest on cue lines; names with a sheet rank first (decision 0004-4). */
 export type Suggestion = { name: string; sheet: boolean };
 
@@ -157,7 +169,10 @@ export default function Editor({ initial, paper = "a4", names = [], onChange, on
     const suggest = (ctx: CompletionContext) => {
       const line = ctx.state.doc.lineAt(ctx.pos);
       const prev = line.number > 1 ? ctx.state.doc.line(line.number - 1).text : "";
-      const cue = cuePrefix(line.text.slice(0, ctx.pos - line.from), prev);
+      const before = line.text.slice(0, ctx.pos - line.from);
+      const entry = ctx.state.field(entryField);
+      // An empty line started with Tab is a cue too (decision 0001-3).
+      const cue = cuePrefix(before, prev) ?? (!before && entry?.kind === "character" && entry.pos === line.from ? { start: 0, typed: "" } : null);
       if (!cue || (!cue.typed.trim() && !ctx.explicit)) return null;
       const options = callbacks.current.names.map((n) => ({ label: n.name, boost: n.sheet ? 1 : 0 }));
       return { from: line.from + cue.start, options, validFor: /^[^(]*$/ };
@@ -168,8 +183,15 @@ export default function Editor({ initial, paper = "a4", names = [], onChange, on
         doc: initial,
         extensions: [
           history(),
-          keymap.of([...defaultKeymap, ...historyKeymap]),
+          // Tab and Enter shortcuts first; each falls through to the default when it does not apply.
+          keymap.of([{ key: "Tab", run: key(startCue, startCompletion) }, { key: "Enter", run: key(toDialogue) }, ...defaultKeymap, ...historyKeymap]),
+          EditorView.inputHandler.of((view, from, to, text) => {
+            const spec = view.composing ? null : capsInput(view.state, from, to, text);
+            if (spec) view.dispatch(spec);
+            return !!spec;
+          }),
           EditorView.lineWrapping,
+          entryField,
           field,
           autocompletion({ override: [suggest], icons: false }),
           theme(g),
