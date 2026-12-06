@@ -117,5 +117,5 @@ Scene headings are shown in bold. Bold is not required by the format and many pr
 ## Not done yet
 
 - Dialogue only splits at a sentence end inside a line, not between two dialogue lines.
-- The Fountain parser skips dual dialogue, notes, boneyard, centered text and title pages.
+- The Fountain parser skips dual dialogue, notes, boneyard and centered text. Title pages are read (decision 0008).
 - The whole script is re-parsed on every keystroke. Make it incremental if typing lags on long scripts.

@@ -30,6 +30,7 @@ A script has to leave the app as a PDF: that is the format agents, producers and
 
 - Rows are placed with the geometry of decision 0001-6: 12pt lines, 7.2pt characters, the project's paper size.
 - Page numbers: top right, from page 2, as `2.`. Page 1 has no number.
+- A title page, when the script has one, is printed first, without a number (decision 0008-4).
 - `(MORE)` and `NAME (CONT'D)` are printed where dialogue continues on the next page.
 - Scene headings are bold (decision 0001-8).
 - Fountain markers that force a line type are not printed: `@` before a name, `!` before action, `.` before a scene heading, `>` before a transition. The editor shows them because they are part of the text.
@@ -50,6 +51,5 @@ The PDF embeds Courier Prime regular and bold, so it looks the same on every com
 
 ## Not done yet
 
-- Title page. The parser skips Fountain title pages.
 - Exporting every script of a project in one step.
 - Scene numbers, revision marks, watermarks.
