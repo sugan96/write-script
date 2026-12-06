@@ -63,7 +63,7 @@ The editor shows real page breaks while the writer types, following screenplay r
 - A scene heading is never the last thing on a page; it stays with the first 2 lines after it.
 - Blank lines that fall past the end of a full page are dropped (hidden in the editor).
 
-Page breaks come from a pure function over the parsed lines (`app/editor/screenplay.ts`). The same function will drive PDF export, so the editor and the PDF always agree.
+Page breaks come from a pure function over the parsed lines (`app/editor/screenplay.ts`). The same function drives PDF export (decision 0007-2), so the editor and the PDF always agree.
 
 ### 5. Editor library: CodeMirror 6
 

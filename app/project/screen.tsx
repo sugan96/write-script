@@ -3,7 +3,7 @@
 // Project screen: script list, editor, autosave with conflict check (docs/0002-storage-byos.md decision 3,
 // docs/0003-project-format.md decision 1). Design: docs/design/project/.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertTriangle, Check, ChevronDown, ChevronLeft, FileText, MoreHorizontal, Pencil, Plus, Trash2, X } from "lucide-react";
+import { AlertTriangle, Check, ChevronDown, ChevronLeft, Download, FileText, MoreHorizontal, Pencil, Plus, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -13,6 +13,7 @@ import { readPaper, writePaper } from "../home/project";
 import { cast, parseCharacter, slug, withName, writeCharacter } from "./character";
 import { CharacterSheet, initialMode, type Mode, ModeSwitch, type Rename } from "./character-sheet";
 import { deleteDraft, findDraft, putDraft } from "./drafts";
+import { exportPdf } from "./pdf";
 import { ConflictError, readFile, saveCopy, saveFile } from "./save";
 import { byName, scriptNameError } from "./scripts";
 
@@ -305,6 +306,15 @@ export function ProjectScreen({ dir, onClose }: { dir: FileSystemDirectoryHandle
     }
   };
 
+  // The open script as it is in the editor, saved or not (docs/0007-pdf-export.md decision 4).
+  const exportScript = async () => {
+    try {
+      await exportPdf(text.current, paper, doc!.name);
+    } catch (e) {
+      setError(`The PDF was not made: ${(e as Error).message}`);
+    }
+  };
+
   // Conflict choices (docs/0002-storage-byos.md decision 3).
   const loadDisk = async () => {
     const handle = current.current!;
@@ -549,6 +559,11 @@ export function ProjectScreen({ dir, onClose }: { dir: FileSystemDirectoryHandle
           )}
           {doc && !sheet && <span className="px-1.5 text-xs text-zinc-600">{pages} {pages === 1 ? "page" : "pages"}</span>}
           {sheet && <ModeSwitch mode={mode} onMode={setMode} />}
+          {doc && !sheet && (
+            <Button variant="outline" size="sm" className="h-7 gap-1.5 px-2.5 text-xs" onClick={exportScript}>
+              <Download aria-hidden className="size-3.5" />Export PDF
+            </Button>
+          )}
           {doc && !sheet && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
