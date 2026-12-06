@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { EditorState, StateField, type Range, type TransactionSpec } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType, keymap, type DecorationSet } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
@@ -8,6 +8,8 @@ import { autocompletion, startCompletion, type CompletionContext } from "@codemi
 import { capsInput, entryField, shownKind, startCue, toDialogue, type Entry } from "./entry";
 import { CHAR_PT, LINE_PT, PAPERS, classify, paginate, type Break, type Geometry, type Paper } from "./screenplay";
 import { locations, suggestTerms } from "./terms";
+import { keptFields, parseTitle, titleText, titleValues, type TitleValues } from "./title";
+import { TitlePage } from "./title-page";
 
 // All values are computed here; CSS only gets the final numbers (no calc()).
 const pt = (n: number) => `${+n.toFixed(2)}pt`;
@@ -107,6 +109,7 @@ function theme(g: Geometry) {
     },
     ".cm-line": { padding: "0", lineHeight: LINE },
     ".fx-scene": { fontWeight: "700" }, // decision 0001-8
+    ".fx-title": { color: "#71717A" }, // a title page key typed in the script (decision 0008-3)
     ".fx-character": { paddingLeft: "22ch" },
     ".fx-parenthetical": { paddingLeft: "16ch", paddingRight: "19ch" },
     ".fx-dialogue": { paddingLeft: `${DIALOGUE_LEFT}ch`, paddingRight: `${DIALOGUE_RIGHT}ch` },
@@ -162,12 +165,29 @@ export default function Editor({ initial, paper = "a4", names = [], onChange, on
     callbacks.current = { onChange, onPages, names };
   });
 
+  // The file is the title block, then the script (docs/0008-title-page.md decision 3). The title page
+  // above edits the block, CodeMirror edits the script, and every change reports the two joined.
+  const split = useMemo(() => {
+    const block = parseTitle(initial);
+    const end = block?.end ?? 0;
+    // A script with no title page yet starts with the usual credit.
+    const values = block ? titleValues(block) : { ...titleValues(null), Credit: "Written by" };
+    return { head: initial.slice(0, end), body: initial.slice(end), kept: keptFields(block), values };
+  }, [initial]);
+  const parts = useRef({ head: split.head, body: split.body });
+  const onTitle = (values: TitleValues) => {
+    parts.current.head = titleText(values, split.kept);
+    callbacks.current.onChange?.(parts.current.head + parts.current.body);
+  };
+
   useEffect(() => {
     const g = PAPERS[paper];
     const field = layoutField(g);
     const report = (s: EditorState, edited = false) => {
       callbacks.current.onPages?.(s.field(field).pages);
-      if (edited) callbacks.current.onChange?.(s.doc.toString());
+      if (!edited) return;
+      parts.current.body = s.doc.toString();
+      callbacks.current.onChange?.(parts.current.head + parts.current.body);
     };
     // What fits at `pos` (decision 0001-8).
     const termsAt = (state: EditorState, pos: number) => {
@@ -203,7 +223,7 @@ export default function Editor({ initial, paper = "a4", names = [], onChange, on
     const view = new EditorView({
       parent: host.current!,
       state: EditorState.create({
-        doc: initial,
+        doc: split.body,
         extensions: [
           history(),
           // Tab and Enter shortcuts first; each falls through to the default when it does not apply.
@@ -226,10 +246,11 @@ export default function Editor({ initial, paper = "a4", names = [], onChange, on
     });
     report(view.state);
     return () => view.destroy();
-  }, [initial, paper]);
+  }, [split, paper]);
 
   return (
     <div style={{ background: DESK, padding: "40px 24px 64px" }}>
+      <TitlePage initial={split.values} g={PAPERS[paper]} gap={GAP_PX} onChange={onTitle} />
       <div ref={host} style={{ width: "fit-content", margin: "0 auto" }} />
     </div>
   );

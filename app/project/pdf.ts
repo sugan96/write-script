@@ -1,6 +1,6 @@
 // PDF export (docs/0007-pdf-export.md).
 import type { jsPDF } from "jspdf";
-import { printPages } from "../editor/pages.ts";
+import { printPages, titleRows, type Row } from "../editor/pages.ts";
 import { CHAR_PT, LINE_PT, PAPERS, type Paper } from "../editor/screenplay.ts";
 
 const FONT = "CourierPrime";
@@ -21,18 +21,23 @@ export function buildPdf(Pdf: typeof jsPDF, fonts: Fonts, text: string, paper: P
   }
   pdf.setProperties({ title });
   pdf.setFontSize(12);
-  printPages(text, g.lines).forEach((rows, page) => {
-    if (page > 0) {
-      pdf.addPage(size);
-      // Page number in the top margin, from page 2, where the editor shows it.
-      pdf.setFont(FONT, "normal");
-      pdf.text(`${page + 1}.`, g.left + TEXT_PT, g.top / 2 + BASELINE_PT, { align: "right" });
-    }
+  const draw = (rows: Row[]) =>
     rows.forEach((row, i) => {
       if (!row.text) return;
       pdf.setFont(FONT, row.bold ? "bold" : "normal");
       pdf.text(row.text, g.left + row.col * CHAR_PT, g.top + i * LINE_PT + BASELINE_PT);
     });
+  // The title page comes first and has no number; page 1 is the first page of the script (decision 0008-4).
+  const titlePage = titleRows(text, g.lines);
+  if (titlePage) draw(titlePage);
+  printPages(text, g.lines).forEach((rows, page) => {
+    if (page > 0 || titlePage) pdf.addPage(size);
+    if (page > 0) {
+      // Page number in the top margin, from page 2, where the editor shows it.
+      pdf.setFont(FONT, "normal");
+      pdf.text(`${page + 1}.`, g.left + TEXT_PT, g.top / 2 + BASELINE_PT, { align: "right" });
+    }
+    draw(rows);
   });
   return pdf;
 }

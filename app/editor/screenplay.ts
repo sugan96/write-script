@@ -1,7 +1,12 @@
 // Prototype: Fountain line classification and screenplay pagination.
 // Pure functions, no DOM. The editor and (later) PDF export share these.
 
+import { parseTitle } from "./title.ts";
+
+// "title": a line of the title page block at the start of the file (docs/0008-title-page.md).
+// It is not part of the script: it takes no room on a page.
 export type Kind =
+  | "title"
   | "blank"
   | "scene"
   | "action"
@@ -15,6 +20,7 @@ export type Line = { from: number; text: string; kind: Kind };
 // Text width in characters per element (Courier 12pt = 10 chars per inch).
 // US Letter 8.5in minus 1.5in left and 1in right margins = 6in = 60 chars.
 export const WIDTH: Record<Kind, number> = {
+  title: 60,
   blank: 60,
   scene: 60,
   action: 60,
@@ -56,13 +62,17 @@ const isUpper = (s: string) => /[A-Z]/.test(s) && s === s.toUpperCase();
 export function classify(doc: string): Line[] {
   const texts = doc.split("\n");
   const out: Line[] = [];
+  const script = parseTitle(doc)?.end ?? 0; // where the script starts, after a title page
   let from = 0;
   for (let i = 0; i < texts.length; i++) {
     const t = texts[i].trim();
-    const prev = out[i - 1]?.kind ?? "blank";
+    const before = out[i - 1]?.kind;
+    // The first line of the script follows the title page as it would follow a blank line.
+    const prev = !before || before === "title" ? "blank" : before;
     const nextBlank = (texts[i + 1] ?? "").trim() === "";
     let kind: Kind;
-    if (t === "") kind = "blank";
+    if (from < script) kind = "title";
+    else if (t === "") kind = "blank";
     else if (t.startsWith("!")) kind = "action";
     else if (prev === "character" || prev === "parenthetical" || prev === "dialogue")
       kind = t.startsWith("(") ? "parenthetical" : "dialogue";
@@ -195,6 +205,7 @@ export function paginate(lines: Line[], perPage = LINES_PER_PAGE): { breaks: Bre
   for (let b = 0; b < blocks.length; b++) {
     const block = blocks[b];
     const first = block[0];
+    if (first.kind === "title") continue;
     if (first.kind === "blank") {
       if (used < perPage) used++;
       else hidden.push(first.from);

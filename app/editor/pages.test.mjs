@@ -49,3 +49,21 @@ test("a block taller than a page that cannot split continues on a new page", () 
   const pages = printPages("word ".repeat(1000).trim(), 55);
   assert.ok(pages.length > 1 && pages.every((p) => p.length <= 55));
 });
+
+test("the title page is one page: centered block one third down, date and contact at the bottom left", async () => {
+  const { titleRows } = await import("./pages.ts");
+  const doc = "Title: _**The Heist**_\nCredit: Written by\nAuthor: A Writer\nDraft date: 6 December 2026\nContact:\n    a@example.com\n    +44 20 7946 0000\n\nINT. VAULT - NIGHT\n";
+  const page = titleRows(doc, 55);
+  assert.equal(page.length, 55);
+  assert.deepEqual(page.map((r, i) => [i, r.col, r.text, r.bold]).filter((r) => r[2]), [
+    [18, 25, "THE HEIST", true],
+    [20, 25, "Written by", false],
+    [22, 26, "A Writer", false],
+    [51, 0, "6 December 2026", false],
+    [53, 0, "a@example.com", false],
+    [54, 0, "+44 20 7946 0000", false],
+  ]);
+  assert.equal(titleRows("INT. VAULT - NIGHT\n", 55), null, "no title page");
+  assert.equal(titleRows("Notes: private\n\nINT. VAULT - NIGHT\n", 55), null, "nothing to print");
+  assert.deepEqual(printPages(doc, 55)[0].filter((r) => r.text).map((r) => r.text), ["INT. VAULT - NIGHT"], "the script pages do not repeat it");
+});
