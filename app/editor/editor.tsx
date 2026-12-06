@@ -106,6 +106,7 @@ function theme(g: Geometry) {
       boxSizing: "content-box",
     },
     ".cm-line": { padding: "0", lineHeight: LINE },
+    ".fx-scene": { fontWeight: "700" }, // decision 0001-8
     ".fx-character": { paddingLeft: "22ch" },
     ".fx-parenthetical": { paddingLeft: "16ch", paddingRight: "19ch" },
     ".fx-dialogue": { paddingLeft: `${DIALOGUE_LEFT}ch`, paddingRight: `${DIALOGUE_RIGHT}ch` },
