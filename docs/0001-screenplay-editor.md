@@ -46,6 +46,15 @@ Fountain rules decide each line's type. On top of that, a few keys rewrite the t
 
 The shortcuts only insert or change text, so the saved file stays plain Fountain.
 
+How they work:
+
+- Tab acts only on an empty line. On any other line it moves focus out of the editor, as in every web page. If the line above is not blank, Tab adds a blank line first, because Fountain reads a cue only after a blank line.
+- Letters typed on a line started with Tab are put in capitals until the cursor leaves the line.
+- Fountain cannot tell an unfinished cue from action: a cue is a line in capitals with dialogue under it. So the editor remembers the line the writer is entering and shows it at the character or dialogue position before the dialogue exists. This is display only. It is not saved, it does not change page breaks, and it ends when the cursor leaves the line.
+- Enter at the end of a character, parenthetical or dialogue line adds one line and shows it at the dialogue position. Enter on that empty line leaves it as the blank line that ends the speech, and the next line is action.
+- A cue typed in capitals without Tab is plain Fountain: it shows as a character line once the dialogue under it has text.
+- When name suggestions are open, Enter picks the name. The next Enter goes to dialogue.
+
 ### 4. Live page breaks in the editor
 
 The editor shows real page breaks while the writer types, following screenplay rules:
@@ -89,4 +98,3 @@ Courier Prime (SIL Open Font License) is bundled in `app/fonts/` with its `OFL.t
 - Dialogue only splits at a sentence end inside a line, not between two dialogue lines.
 - The Fountain parser skips dual dialogue, notes, boneyard, centered text and title pages.
 - The whole script is re-parsed on every keystroke. Make it incremental if typing lags on long scripts.
-- The Tab/Enter shortcuts and character name suggestions are not built.
