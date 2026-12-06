@@ -6,7 +6,7 @@ import { WIDTH, classify, paginate, wrap, type Kind } from "./screenplay.ts";
 export type Row = { col: number; text: string; bold: boolean };
 
 const TEXT_CHARS = 60;
-const COL: Record<Kind, number> = { blank: 0, scene: 0, action: 0, character: 22, parenthetical: 16, dialogue: 10, transition: 0 };
+const COL: Record<Kind, number> = { title: 0, blank: 0, scene: 0, action: 0, character: 22, parenthetical: 16, dialogue: 10, transition: 0 };
 // Fountain markers that force a line type. They are part of the text, but are not printed.
 const MARKER: Partial<Record<Kind, RegExp>> = { character: /^\s*@/, action: /^\s*!/, scene: /^\s*\.(?=[^.])/, transition: /^\s*>/ };
 
@@ -39,7 +39,7 @@ export function printPages(doc: string, perPage: number): Row[][] {
   const cue = (text: string): Row[] => [{ col: COL.character, text, bold: false }];
   let next = 0; // index of the next break
   for (const l of lines) {
-    if (hide.has(l.from)) continue;
+    if (hide.has(l.from) || l.kind === "title") continue; // the title page is its own page (titleRows)
     const b = breaks[next];
     if (b && b.mid && b.pos >= l.from && b.pos < l.from + l.text.length) {
       // The line splits at a sentence end; the space at b.pos is dropped.
