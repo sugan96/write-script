@@ -1,7 +1,7 @@
 "use client";
 
 // Home page: recent projects, new project, open folder (design: docs/design/home/).
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Check, Cloud, FileText, Folder, FolderX, Lock, MoreHorizontal, Monitor, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -17,6 +17,8 @@ type Row = Recent & { status: Status; opened: string };
 
 const SCRIPT_FONT = "font-[family-name:var(--font-script)]";
 const RW = { mode: "readwrite" } as const;
+// How long to wait for the browser's answer to a permission request before offering the folder picker.
+const ASK_HINT_MS = 2000;
 
 // null on the server (static build), then the real answer in the browser.
 const noop = () => () => {};
@@ -83,6 +85,8 @@ function Projects() {
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [opened, setOpened] = useState<FileSystemDirectoryHandle | null>(null);
+  const [repick, setRepick] = useState(false); // the banner offers the folder picker
+  const attempt = useRef(0); // counts open() calls, so an answer to an older request is ignored
 
   const load = async () => setRows(await loadRows());
 
@@ -90,10 +94,28 @@ function Projects() {
     loadRows().then(setRows, (e) => setError(`Could not read recent projects: ${(e as Error).message}`));
   }, []);
 
+  // Access to a recent folder (docs/0002-storage-byos.md decision 4). The browser's permission dialog is not
+  // reliable: Arc does not show it, and Chrome skips it when file editing is blocked for the site or the dialog
+  // was dismissed several times. The request then answers "not granted" or never answers. The folder picker
+  // gives access in every supported browser, so the banner offers it in both cases.
   const open = async (handle: FileSystemDirectoryHandle) => {
+    const mine = ++attempt.current;
+    const offerPicker = (message: string) => {
+      setError(message);
+      setRepick(true);
+    };
     setError(null);
+    setRepick(false);
+    const slow = window.setTimeout(() => {
+      if (mine === attempt.current) offerPicker(`Waiting for the browser to ask for access to ${handle.name}. If no dialog shows, pick the folder again.`);
+    }, ASK_HINT_MS);
     try {
-      if ((await handle.queryPermission(RW)) !== "granted" && (await handle.requestPermission(RW)) !== "granted") return;
+      const granted = (await handle.queryPermission(RW)) === "granted" || (await handle.requestPermission(RW)) === "granted";
+      window.clearTimeout(slow);
+      if (mine !== attempt.current) return; // the writer picked a folder while this request was waiting
+      if (!granted) return offerPicker(`The browser did not give access to ${handle.name}. Pick the folder again to give access.`);
+      setError(null);
+      setRepick(false);
       const problem = await projectError(handle);
       if (problem) {
         setError(`${handle.name}: ${problem}`);
@@ -103,6 +125,8 @@ function Projects() {
       await touchRecent(handle);
       setOpened(handle);
     } catch (e) {
+      window.clearTimeout(slow);
+      if (mine !== attempt.current) return;
       setError(`${handle.name}: ${(e as Error).message}`);
       await load();
     }
@@ -142,7 +166,7 @@ function Projects() {
               <Button className="h-10" onClick={() => setCreating(true)}><Plus aria-hidden />New project</Button>
             </div>
           </div>
-          {error && <ErrorBanner message={error} onClose={() => setError(null)} />}
+          {error && <ErrorBanner message={error} onClose={() => setError(null)} onPick={repick ? openFolder : undefined} />}
           <ul className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-5">
             <li className="flex">
               <button type="button" onClick={() => setCreating(true)} className="flex min-h-[268px] flex-1 cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-[1.5px] border-dashed border-[#D4D4D1] p-6 text-zinc-700 hover:border-zinc-400 hover:bg-white">
@@ -174,10 +198,12 @@ function Projects() {
   );
 }
 
-function ErrorBanner({ message, onClose }: { message: string; onClose: () => void }) {
+// `onPick`: offer the folder picker, for when the browser did not give access to a recent folder.
+function ErrorBanner({ message, onClose, onPick }: { message: string; onClose: () => void; onPick?: () => void }) {
   return (
-    <div role="alert" className="flex items-start justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
-      <span>{message}</span>
+    <div role="alert" className="flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
+      <span className="flex-1">{message}</span>
+      {onPick && <Button variant="outline" size="sm" className="flex-none" onClick={onPick}><Folder aria-hidden />Pick folder</Button>}
       <button type="button" aria-label="Dismiss" onClick={onClose} className="cursor-pointer rounded p-0.5 text-red-800 hover:bg-red-100"><X aria-hidden className="size-4" /></button>
     </div>
   );

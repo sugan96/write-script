@@ -43,7 +43,7 @@ Detection is a feature check (`"showDirectoryPicker" in window`), not a browser 
 
 IndexedDB lives in the writer's browser profile on their own computer. It is per origin, is not synced by the browser, and is cleared when the writer clears site data. It holds:
 
-- Recent projects: folder handles, project names and last-opened dates. Clicking one asks for permission again if the browser needs it. A folder that was moved or deleted shows "Not found" with a Remove button.
+- Recent projects: folder handles, project names and last-opened dates. Clicking one asks for permission again if the browser needs it. The browser's permission dialog is not reliable: Arc does not show it, and Chrome skips it when file editing is blocked for the site or the dialog was dismissed several times. So when the browser refuses, or has not answered after 2 seconds, the app says so and offers **Pick folder**. The folder picker gives access in every supported browser. An answer that arrives after the writer picked a folder is ignored. A folder that was moved or deleted shows "Not found" with a Remove button.
 - Drafts of unsaved edits, for crash protection. A draft is deleted once the file save succeeds.
 
 It is never the source of truth. If it is wiped, the writer loses the recent list and at most the last second of edits. The project folder is unaffected.
