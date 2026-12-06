@@ -6,7 +6,8 @@ import { Decoration, EditorView, WidgetType, keymap, type DecorationSet } from "
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { autocompletion, startCompletion, type CompletionContext } from "@codemirror/autocomplete";
 import { capsInput, entryField, shownKind, startCue, toDialogue, type Entry } from "./entry";
-import { CHAR_PT, LINE_PT, PAPERS, classify, cuePrefix, paginate, type Break, type Geometry, type Paper } from "./screenplay";
+import { CHAR_PT, LINE_PT, PAPERS, classify, paginate, type Break, type Geometry, type Paper } from "./screenplay";
+import { locations, suggestTerms } from "./terms";
 
 // All values are computed here; CSS only gets the final numbers (no calc()).
 const pt = (n: number) => `${+n.toFixed(2)}pt`;
@@ -105,6 +106,7 @@ function theme(g: Geometry) {
       boxSizing: "content-box",
     },
     ".cm-line": { padding: "0", lineHeight: LINE },
+    ".fx-scene": { fontWeight: "700" }, // decision 0001-8
     ".fx-character": { paddingLeft: "22ch" },
     ".fx-parenthetical": { paddingLeft: "16ch", paddingRight: "19ch" },
     ".fx-dialogue": { paddingLeft: `${DIALOGUE_LEFT}ch`, paddingRight: `${DIALOGUE_RIGHT}ch` },
@@ -128,6 +130,7 @@ function theme(g: Geometry) {
     ".cm-tooltip.cm-tooltip-autocomplete > ul > li": { padding: "4px 8px", borderRadius: "5px", color: "#27272A" },
     ".cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected]": { background: "#F4F4F2", color: "#18181B" },
     ".cm-completionMatchedText": { textDecoration: "none", fontWeight: "700" },
+    ".cm-completionDetail": { fontFamily: "var(--font-ui), sans-serif", fontStyle: "normal", fontSize: "11px", color: "#71717A", marginLeft: "12px" },
   });
 }
 
@@ -166,16 +169,36 @@ export default function Editor({ initial, paper = "a4", names = [], onChange, on
       callbacks.current.onPages?.(s.field(field).pages);
       if (edited) callbacks.current.onChange?.(s.doc.toString());
     };
+    // What fits at `pos` (decision 0001-8).
+    const termsAt = (state: EditorState, pos: number) => {
+      const line = state.doc.lineAt(pos);
+      const prev = line.number > 1 ? state.doc.line(line.number - 1).text : "";
+      const before = line.text.slice(0, pos - line.from);
+      const entry = state.field(entryField);
+      // ponytail: parses the whole script on each key while the list is open (1-2 ms for 80 pages), like the layout.
+      const lines = classify(state.doc.toString());
+      const i = line.number - 1;
+      const above = i > 0 ? shownKind(lines, i - 1, entry) : "blank";
+      const inSpeech = above === "character" || above === "parenthetical" || above === "dialogue";
+      return { line, before, entry, found: suggestTerms(before, prev, inSpeech, locations(lines.filter((_, j) => j !== i))) };
+    };
     const suggest = (ctx: CompletionContext) => {
-      const line = ctx.state.doc.lineAt(ctx.pos);
-      const prev = line.number > 1 ? ctx.state.doc.line(line.number - 1).text : "";
-      const before = line.text.slice(0, ctx.pos - line.from);
-      const entry = ctx.state.field(entryField);
-      // An empty line started with Tab is a cue too (decision 0001-3).
-      const cue = cuePrefix(before, prev) ?? (!before && entry?.kind === "character" && entry.pos === line.from ? { start: 0, typed: "" } : null);
-      if (!cue || (!cue.typed.trim() && !ctx.explicit)) return null;
-      const options = callbacks.current.names.map((n) => ({ label: n.name, boost: n.sheet ? 1 : 0 }));
-      return { from: line.from + cue.start, options, validFor: /^[^(]*$/ };
+      const { line, before, entry, found } = termsAt(ctx.state, ctx.pos);
+      if (!found || (!found.open && !before.slice(found.start).trim() && !ctx.explicit)) return null;
+      const from = line.from + found.start;
+      // The open list is kept and filtered while the cursor stays in the same kind of place.
+      // Without this the list is rebuilt on every key, and Enter is ignored while it rebuilds.
+      const validFor = (_text: string, _from: number, to: number, state: EditorState) => {
+        const now = termsAt(state, to);
+        return !!now.found && now.found.terms === found.terms && now.line.from + now.found.start === from;
+      };
+      // Names with a sheet rank first, then other names, then terms (decisions 0004-4 and 0001-8).
+      const names = found.names ? callbacks.current.names.map((n) => ({ label: n.name, boost: n.sheet ? 2 : 1 })) : [];
+      // A line started with Tab is a cue, so it suggests names only (decision 0001-3).
+      const cueLine = found.names && entry?.kind === "character" && entry.pos === line.from;
+      // A falling boost keeps the order of the lists in terms.ts (most common first) instead of A to Z.
+      const options = [...names, ...(cueLine ? [] : found.terms.map((t, k) => ({ ...t, boost: -k })))];
+      return options.length ? { from, options, validFor } : null;
     };
     const view = new EditorView({
       parent: host.current!,
@@ -193,7 +216,9 @@ export default function Editor({ initial, paper = "a4", names = [], onChange, on
           EditorView.lineWrapping,
           entryField,
           field,
-          autocompletion({ override: [suggest], icons: false }),
+          // filterStrict: only suggestions that start with the typed text, so Enter never picks a loose match.
+          // After a scene heading prefix is picked, the list opens again with locations.
+          autocompletion({ override: [suggest], icons: false, filterStrict: true, activateOnCompletion: (c) => c.detail === "scene heading" }),
           theme(g),
           EditorView.updateListener.of((u) => u.docChanged && report(u.state, true)),
         ],
